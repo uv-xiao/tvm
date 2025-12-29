@@ -114,7 +114,23 @@ class CUDAModuleNode : public ffi::ModuleObj {
     std::lock_guard<std::mutex> lock(mutex_);
     // must recheck under the lock scope
     if (module_[device_id] == nullptr) {
-      CUDA_DRIVER_CALL(cuModuleLoadData(&(module_[device_id]), data_.c_str()));
+      // Check if custom NVSHMEM loader is registered
+      static auto nvshmem_loader = ffi::Function::GetGlobal("runtime.nvshmem.cumodule_load");
+      if (nvshmem_loader.has_value()) {
+        // Use NVSHMEM's custom loader (returns module pointer)
+        int64_t module_ptr = (*nvshmem_loader)(data_, static_cast<int64_t>(data_.size()));
+        if (module_ptr != 0) {
+          module_[device_id] = reinterpret_cast<CUmodule>(module_ptr);
+          print("[NVSHMEM] Module loaded via nvshmemx_cumodule_init\n");
+        } else {
+          LOG(FATAL) << "NVSHMEM module loading failed";
+        }
+      } else {
+        // Standard CUDA module loading
+        CUDA_DRIVER_CALL(cuModuleLoadData(&(module_[device_id]), data_.c_str()));
+      }
+
+      // Post-load initialization hook (if registered)
       static auto nvshmem_init_hook = ffi::Function::GetGlobal("runtime.nvshmem.cumodule_init");
       if (nvshmem_init_hook.has_value()) {
         (*nvshmem_init_hook)(static_cast<void*>(module_[device_id]));
@@ -134,7 +150,22 @@ class CUDAModuleNode : public ffi::ModuleObj {
     std::lock_guard<std::mutex> lock(mutex_);
     // must recheck under the lock scope
     if (module_[device_id] == nullptr) {
-      CUDA_DRIVER_CALL(cuModuleLoadData(&(module_[device_id]), data_.c_str()));
+      // Check if custom NVSHMEM loader is registered
+      static auto nvshmem_loader = ffi::Function::GetGlobal("runtime.nvshmem.cumodule_load");
+      if (nvshmem_loader.has_value()) {
+        // Use NVSHMEM's custom loader
+        int64_t module_ptr = (*nvshmem_loader)(data_, static_cast<int64_t>(data_.size()));
+        if (module_ptr != 0) {
+          module_[device_id] = reinterpret_cast<CUmodule>(module_ptr);
+        } else {
+          LOG(FATAL) << "NVSHMEM module loading failed";
+        }
+      } else {
+        // Standard CUDA module loading
+        CUDA_DRIVER_CALL(cuModuleLoadData(&(module_[device_id]), data_.c_str()));
+      }
+
+      // Post-load initialization hook (if registered)
       static auto nvshmem_init_hook = ffi::Function::GetGlobal("runtime.nvshmem.cumodule_init");
       if (nvshmem_init_hook.has_value()) {
         (*nvshmem_init_hook)(static_cast<void*>(module_[device_id]));
