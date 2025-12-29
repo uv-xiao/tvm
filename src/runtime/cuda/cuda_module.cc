@@ -117,11 +117,12 @@ class CUDAModuleNode : public ffi::ModuleObj {
       // Check if custom NVSHMEM loader is registered
       static auto nvshmem_loader = ffi::Function::GetGlobal("runtime.nvshmem.cumodule_load");
       if (nvshmem_loader.has_value()) {
-        // Use NVSHMEM's custom loader (returns module pointer)
-        int64_t module_ptr = (*nvshmem_loader)(data_, static_cast<int64_t>(data_.size()));
+        // Use NVSHMEM's custom loader (returns module pointer as int64)
+        ffi::Any result = (*nvshmem_loader)(data_, static_cast<int64_t>(data_.size()));
+        int64_t module_ptr = result.cast<int64_t>();
         if (module_ptr != 0) {
           module_[device_id] = reinterpret_cast<CUmodule>(module_ptr);
-          print("[NVSHMEM] Module loaded via nvshmemx_cumodule_init\n");
+          LOG(INFO) << "NVSHMEM module loaded via custom loader";
         } else {
           LOG(FATAL) << "NVSHMEM module loading failed";
         }
@@ -153,8 +154,9 @@ class CUDAModuleNode : public ffi::ModuleObj {
       // Check if custom NVSHMEM loader is registered
       static auto nvshmem_loader = ffi::Function::GetGlobal("runtime.nvshmem.cumodule_load");
       if (nvshmem_loader.has_value()) {
-        // Use NVSHMEM's custom loader
-        int64_t module_ptr = (*nvshmem_loader)(data_, static_cast<int64_t>(data_.size()));
+        // Use NVSHMEM's custom loader (returns module pointer as int64)
+        ffi::Any result = (*nvshmem_loader)(data_, static_cast<int64_t>(data_.size()));
+        int64_t module_ptr = result.cast<int64_t>();
         if (module_ptr != 0) {
           module_[device_id] = reinterpret_cast<CUmodule>(module_ptr);
         } else {
